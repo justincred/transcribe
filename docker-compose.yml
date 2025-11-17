@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # Redis for session management
+  redis:
+    image: redis:7-alpine
+    container_name: transcribe-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - transcribe-network
+
+  # ASR Backend (CPU version)
+  asr-backend:
+    build:
+      context: ./asr-backend
+      target: base
+    container_name: transcribe-asr-backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Server config
+      - HOST=0.0.0.0
+      - PORT=8000
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+
+      # CORS
+      - CORS_ORIGINS=["http://localhost:3000", "chrome-extension://*"]
+
+      # Whisper config
+      - WHISPER_MODEL_SIZE=base
+      - WHISPER_DEVICE=cpu
+      - WHISPER_COMPUTE_TYPE=int8
+      - WHISPER_CPU_THREADS=4
+
+      # Audio processing
+      - AUDIO_SAMPLE_RATE=16000
+      - AUDIO_CHUNK_DURATION_MS=1000
+      - AUDIO_BUFFER_SIZE_SEC=5
+      - AUDIO_OVERLAP_SEC=2
+
+      # VAD
+      - VAD_ENABLED=true
+      - VAD_MIN_SILENCE_MS=500
+
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - SESSION_TTL_HOURS=24
+
+      # Storage
+      - TRANSCRIPT_STORAGE_PATH=/app/data/transcripts
+    volumes:
+      - ./asr-backend/data:/app/data
+      - whisper-models:/root/.cache/huggingface
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - transcribe-network
+
+  # GPU-enabled ASR Backend (optional, requires nvidia-docker)
+  # Uncomment to use GPU acceleration
+  # asr-backend-gpu:
+  #   build:
+  #     context: ./asr-backend
+  #     target: gpu
+  #   container_name: transcribe-asr-backend-gpu
+  #   runtime: nvidia
+  #   environment:
+  #     - WHISPER_DEVICE=cuda
+  #     - WHISPER_COMPUTE_TYPE=float16
+  #     - NVIDIA_VISIBLE_DEVICES=all
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+
+volumes:
+  redis-data:
+  whisper-models:
+
+networks:
+  transcribe-network:
+    driver: bridge

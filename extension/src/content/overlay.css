@@ -1,0 +1,41 @@
+/**
+ * Additional CSS styles for the transcript overlay.
+ * Loaded as a content script stylesheet.
+ */
+
+/* Reset any page styles that might interfere */
+#live-transcribe-overlay-root,
+#live-transcribe-overlay-root * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Ensure overlay stays on top */
+#live-transcribe-overlay-root {
+  all: initial;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+}
+
+/* Allow interaction with overlay content */
+#live-transcribe-overlay-root > * {
+  pointer-events: auto !important;
+}
+
+/* Smooth animations */
+.live-transcribe-fade-in {
+  animation: liveTranscribeFadeIn 0.3s ease-out;
+}
+
+@keyframes liveTranscribeFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
